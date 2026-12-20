@@ -12,6 +12,8 @@ const CONFIG = {
   SITE_NAME: 'Wanoflix TV',
   SITE_URL: 'https://www.wanoflix.cc',
   PAGE_SIZE: 20,
+  LS_WATCHLIST: 'wanoflix:watchlist',
+  LS_CONTINUE: 'wanoflix:continue',
 };
 
 let state = {
@@ -19,11 +21,45 @@ let state = {
   catalogKind: 'movie',
   catalogPage: 1,
   catalogQuery: '',
+  catalogGenre: null,
   detail: null,
-  rows: [],          // { id, kind, title, items[] }
-  focus: { section: null, index: 0, rowIndex: 0, grid: null },
+  genres: [],        // { id, name }
+  watchlist: [],     // { id, kind, title, posterPath, year }
+  continueWatching: [], // { id, kind, title, posterPath, year, ts }
   ready: false,
 };
+
+// ---------- LocalStorage helpers ----------
+function lsGet(key, def) {
+  try { return JSON.parse(localStorage.getItem(key)) || def; } catch (e) { return def; }
+}
+function lsSet(key, val) {
+  try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
+}
+
+function inWatchlist(id, kind) {
+  return state.watchlist.some((i) => i.id === id && i.kind === kind);
+}
+function toggleWatchlist(item) {
+  const exists = inWatchlist(item.id, item.kind);
+  if (exists) {
+    state.watchlist = state.watchlist.filter((i) => !(i.id === item.id && i.kind === item.kind));
+  } else {
+    state.watchlist.push({
+      id: item.id, kind: item.kind, title: titleOf(item),
+      posterPath: item.poster_path, year: yearOf(item),
+    });
+  }
+  lsSet(CONFIG.LS_WATCHLIST, state.watchlist);
+  return !exists;
+}
+function addContinue(id, kind, title, posterPath) {
+  const now = Date.now();
+  state.continueWatching = state.continueWatching.filter((i) => !(i.id === id && i.kind === kind));
+  state.continueWatching.unshift({ id, kind, title, posterPath, ts: now });
+  state.continueWatching = state.continueWatching.slice(0, 20);
+  lsSet(CONFIG.LS_CONTINUE, state.continueWatching);
+}
 
 // ---------- DOM refs ----------
 const $ = (sel) => document.querySelector(sel);
@@ -69,6 +105,18 @@ function titleOf(item) {
   return item.title || item.name || '';
 }
 
+function escapeHtml(s) {
+  const div = document.createElement('div');
+  div.textContent = s == null ? '' : String(s);
+  return div.innerHTML;
+}
+
+// ---------- Persisted state ----------
+function loadPersisted() {
+  state.watchlist = lsGet(CONFIG.LS_WATCHLIST, []);
+  state.continueWatching = lsGet(CONFIG.LS_CONTINUE, []);
+}
+
 // ---------- Rendering ----------
 function cardHTML(item, kind, { showBadge = true } = {}) {
   const kindLabel = kind === 'tv' ? 'SÉRIE' : 'FILM';
@@ -106,12 +154,6 @@ function gridCardHTML(item, kind) {
   `;
 }
 
-function escapeHtml(s) {
-  const div = document.createElement('div');
-  div.textContent = s == null ? '' : String(s);
-  return div.innerHTML;
-}
-
 function skeletonRow() {
   return Array.from({ length: 8 }).map(() => `
     <div class="row-card" style="pointer-events:none;opacity:0.55;border:none;background:var(--panel);">
@@ -128,8 +170,61 @@ function skeletonGrid(n = 6) {
   `).join('');
 }
 
+function sectionHeader(title, { extra = '' } = {}) {
+  return `
+    <div class="section-header">
+      <h2>${escapeHtml(title)}</h2>
+      ${extra}
+    </div>
+  `;
+}
+
+// ---------- Genres ----------
+async function loadGenres() {
+  try {
+    const [movieGenres, tvGenres] = await Promise.all([
+      fetchTMDB('/genre/movie/list'),
+      fetchTMDB('/genre/tv/list'),
+    ]);
+    const seen = new Set();
+    state.genres = [...movieGenres.genres, ...tvGenres.genres].filter((g) => {
+      if (seen.has(g.id)) return false;
+      seen.add(g.id);
+      return true;
+    });
+    renderGenreChips();
+  } catch (e) {
+    console.error('genres', e);
+  }
+}
+
+function renderGenreChips() {
+  const container = $('#genre-chips');
+  if (!container) return;
+  const top = state.genres.slice(0, 10);
+  container.innerHTML = top.map((g) => `
+    <button class="genre-chip" data-genre="${g.id}" tabindex="0">${escapeHtml(g.name)}</button>
+  `).join('');
+  $$('.genre-chip').forEach((b) => {
+    b.addEventListener('click', () => {
+      state.catalogGenre = parseInt(b.dataset.genre, 10);
+      state.catalogQuery = '';
+      showSection('catalog');
+      loadCatalog(state.catalogKind, 1, '', state.catalogGenre);
+    });
+    b.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); }
+    });
+  });
+}
+
 // ---------- Section rendering ----------
 async function loadHome() {
+  const watchlistEl = $('#row-watchlist');
+  const continueEl = $('#row-continue');
+  watchlistEl.innerHTML = skeletonRow();
+  continueEl.innerHTML = skeletonRow();
+
   const rowsEl = {
     trending: $('#row-trending'),
     popularMovies: $('#row-popular-movies'),
@@ -143,7 +238,7 @@ async function loadHome() {
       fetchTMDB('/trending/all/week'),
       fetchTMDB('/movie/popular', { page: 1 }),
       fetchTMDB('/tv/popular', { page: 1 }),
-      fetchTMDB('/discover/movie', { with_genres: 16, page: 1 }), // animation
+      fetchTMDB('/discover/movie', { with_genres: 16, page: 1 }),
     ]);
 
     const render = (el, items, kind) => {
@@ -158,39 +253,98 @@ async function loadHome() {
     Object.values(rowsEl).forEach((el) => (el.innerHTML = '<div class="empty">Impossible de charger le catalogue.</div>'));
   }
 
+  // Watchlist row
+  if (state.watchlist.length) {
+    watchlistEl.innerHTML = state.watchlist.slice(0, 10).map((it) => cardHTML(it, it.kind, { showBadge: false })).join('');
+  } else {
+    watchlistEl.innerHTML = '<div class="empty">Votre liste est vide.</div>';
+  }
+
+  // Continue watching row
+  if (state.continueWatching.length) {
+    continueEl.innerHTML = state.continueWatching.slice(0, 10).map((it) => cardHTML(it, it.kind, { showBadge: false })).join('');
+  } else {
+    continueEl.innerHTML = '<div class="empty">Reprenez un contenu ici.</div>';
+  }
+
   attachRowFocus();
+  renderGenreChips();
 }
 
-async function loadCatalog(kind, page = 1, query = '') {
+async function loadCatalog(kind, page = 1, query = '', genre = null) {
   const grid = $('#catalog-grid');
   const titleEl = $('#catalog-title');
   const pager = $('#catalog-pager');
+  const chipsWrap = $('#catalog-chips');
   grid.innerHTML = skeletonGrid();
   pager.innerHTML = '';
+  chipsWrap.innerHTML = '';
 
   try {
-    let data;
+    let data, title;
     if (query) {
       data = await fetchTMDB('/search/multi', { query, page, include_adult: false });
-      titleEl.textContent = `Résultats pour "${escapeHtml(query)}"`;
+      title = `Résultats pour "${escapeHtml(query)}"`;
+    } else if (genre) {
+      const g = state.genres.find((x) => x.id === genre);
+      title = `Genre : ${escapeHtml(g ? g.name : '')}`;
+      data = await fetchTMDB(kind === 'tv' ? '/discover/tv' : '/discover/movie', {
+        page, with_genres: genre,
+      });
     } else {
       data = await fetchTMDB(kind === 'tv' ? '/tv/popular' : '/movie/popular', { page });
-      titleEl.textContent = kind === 'tv' ? 'Séries populaires' : 'Films populaires';
+      title = kind === 'tv' ? 'Séries populaires' : 'Films populaires';
     }
 
     const items = data.results.filter((it) => it.media_type === 'movie' || it.media_type === 'tv' || !query)
-      .map((it) => ({ ...it, media_type: it.media_type || kind }));
-    // if search multi, force kind from media_type
-    const mapped = items.map((it) => ({ ...it, kind: it.media_type || kind }));
+      .map((it) => ({ ...it, kind: it.media_type || kind }));
 
-    grid.innerHTML = mapped.map((it) => gridCardHTML(it, it.kind)).join('');
+    grid.innerHTML = items.map((it) => gridCardHTML(it, it.kind)).join('');
+
+    // Genre chips for catalog filtering
+    if (!query && !genre) {
+      const relevant = state.genres.slice(0, 8);
+      chipsWrap.innerHTML = relevant.map((g) => `
+        <button class="genre-chip small-chip" data-genre="${g.id}" tabindex="0">${escapeHtml(g.name)}</button>
+      `).join('');
+      $$('.genre-chip').forEach((b) => {
+        b.addEventListener('click', () => {
+          state.catalogGenre = parseInt(b.dataset.genre, 10);
+          state.catalogQuery = '';
+          loadCatalog(kind, 1, '', state.catalogGenre);
+        });
+        b.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); }
+        });
+      });
+      // "Tous" chip
+      const allBtn = document.createElement('button');
+      allBtn.className = 'genre-chip small-chip active';
+      allBtn.textContent = 'Tous';
+      allBtn.tabIndex = 0;
+      allBtn.addEventListener('click', () => {
+        state.catalogGenre = null;
+        state.catalogQuery = '';
+        loadCatalog(kind, 1);
+      });
+      chipsWrap.prepend(allBtn);
+    }
 
     if (data.total_pages > 1) {
       const prev = page > 1 ? `<button class="btn" id="pg-prev" data-page="${page - 1}">&#x25c4; Précédent</button>` : '';
       const next = page < data.total_pages ? `<button class="btn" id="pg-next" data-page="${page + 1}">Suivant &#x25ba;</button>` : '';
       pager.innerHTML = prev + next;
+      $$('#pg-prev, #pg-next').forEach((b) => {
+        b.addEventListener('click', () => {
+          const np = parseInt(b.dataset.page, 10);
+          loadCatalog(kind, np, query, genre);
+        });
+      });
     }
     state.catalogPage = page;
+    state.catalogKind = kind;
+    state.catalogQuery = query;
+    state.catalogGenre = genre;
   } catch (e) {
     console.error(e);
     grid.innerHTML = '<div class="empty">Impossible de charger le catalogue.</div>';
@@ -201,12 +355,14 @@ async function loadCatalog(kind, page = 1, query = '') {
 
 async function loadDetail(id, kind) {
   try {
-    const [detail, videos] = await Promise.all([
+    const [detail, videos, similar] = await Promise.all([
       fetchTMDB(kind === 'tv' ? `/tv/${id}` : `/movie/${id}`),
       fetchTMDB(kind === 'tv' ? `/tv/${id}/videos` : `/movie/${id}/videos`),
+      fetchTMDB(kind === 'tv' ? `/tv/${id}/similar` : `/movie/${id}/similar`, { page: 1 }),
     ]);
 
     state.detail = { ...detail, kind };
+    addContinue(id, kind, titleOf(detail), detail.poster_path);
 
     $('#detail-title').textContent = titleOf(detail);
     $('#detail-meta').innerHTML = `
@@ -220,7 +376,18 @@ async function loadDetail(id, kind) {
     $('#detail-poster').alt = titleOf(detail);
     $('#detail-backdrop').src = backdrop(detail.backdrop_path);
 
-    // Find official trailer
+    const watchBtn = $('#btn-watchlist');
+    watchBtn.textContent = inWatchlist(id, kind) ? '✓ Dans ma liste' : '+ Ma liste';
+    watchBtn.classList.toggle('active', inWatchlist(id, kind));
+    watchBtn.onclick = () => {
+      const now = toggleWatchlist({ id, kind, title: titleOf(detail), posterPath: detail.poster_path });
+      watchBtn.textContent = now ? '✓ Dans ma liste' : '+ Ma liste';
+      watchBtn.classList.toggle('active', now);
+      // refresh home watchlist row if visible
+      if (state.section === 'home') loadHome();
+    };
+
+    // Trailer or play on wanoflix
     const trailer = (videos.results || []).find((v) => v.site === 'YouTube' && v.type === 'Trailer');
     const playBtn = $('#btn-play');
     if (trailer) {
@@ -236,6 +403,20 @@ async function loadDetail(id, kind) {
       };
     }
 
+    // Similar content
+    const simGrid = $('#detail-similar');
+    const simItems = (similar.results || [])
+      .filter((it) => it.media_type === 'movie' || it.media_type === 'tv')
+      .map((it) => ({ ...it, kind: it.media_type || kind }))
+      .slice(0, 8);
+    if (simItems.length) {
+      simGrid.innerHTML = simItems.map((it) => gridCardHTML(it, it.kind)).join('');
+      $('#detail-similar-wrap').classList.remove('hidden');
+      attachGridFocus();
+    } else {
+      $('#detail-similar-wrap').classList.add('hidden');
+    }
+
     showSection('detail');
   } catch (e) {
     console.error(e);
@@ -247,25 +428,21 @@ function showSection(id) {
   $$('.screen').forEach((s) => s.classList.add('hidden'));
   $(`#${id}`).classList.remove('hidden');
   state.section = id;
-  if (id === 'home') shell.classList.remove('hidden');
-  else shell.classList.add('hidden');
-  if (id === 'detail') footer.classList.add('hidden');
-  else footer.classList.remove('hidden');
+  shell.classList.remove('hidden');
+  footer.classList.remove('hidden');
+  if (id === 'detail') {
+    shell.classList.add('hidden');
+    footer.classList.add('hidden');
+  }
   window.scrollTo(0, 0);
   restoreFocus();
 }
 
-// ---------- Focus management (TV remote) ----------
-const focusables = []; // { el, section, kind }
-
-function registerFocus(el, section, kind) {
-  focusables.push({ el, section, kind });
-  el.addEventListener('keydown', onCardKey);
-}
+// ---------- Focus management (TV remote, row-aware) ----------
+const rows = []; // { el: HTMLElement, cards: HTMLElement[] }
 
 function clearFocus() {
-  focusables.forEach((f) => f.el.classList.remove('tv-focus'));
-  focusables.length = 0;
+  $$('.tv-focus').forEach((el) => el.classList.remove('tv-focus'));
 }
 
 function setFocus(el) {
@@ -276,11 +453,17 @@ function setFocus(el) {
   el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
 }
 
+function findCardEl(id, kind) {
+  return document.querySelector(`.row-card[data-id="${id}"][data-kind="${kind}"], .grid-card[data-id="${id}"][data-kind="${kind}"]`);
+}
+
 function onCardKey(e) {
+  const card = e.currentTarget;
+  const id = card.dataset.id;
+  const kind = card.dataset.kind;
+
   if (e.key === 'Enter' || e.key === ' ' || e.key === 'OK') {
     e.preventDefault();
-    const id = e.currentTarget.dataset.id;
-    const kind = e.currentTarget.dataset.kind;
     if (state.section === 'detail') return;
     loadDetail(id, kind);
     return;
@@ -293,43 +476,63 @@ function onCardKey(e) {
   }
   if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)) {
     e.preventDefault();
-    moveFocus(e.key);
+    moveFocus(card, e.key);
+    return;
   }
 }
 
-function moveFocus(dir) {
-  const current = focusables.find((f) => f.el.classList.contains('tv-focus'));
-  if (!current) {
-    const first = focusables[0];
-    if (first) setFocus(first.el);
+function getRowCards(card) {
+  // find the row container
+  const row = card.closest('.row') || card.closest('.grid') || card.closest('#detail-similar');
+  if (!row) return [card];
+  return Array.from(row.querySelectorAll('.row-card, .grid-card'));
+}
+
+function moveFocus(card, dir) {
+  const rowCards = getRowCards(card);
+  const idx = rowCards.indexOf(card);
+
+  if (dir === 'ArrowRight') {
+    const next = rowCards[idx + 1] || rowCards[0];
+    if (next) setFocus(next);
     return;
   }
-  const idx = focusables.indexOf(current);
-  let next = null;
-
-  if (dir === 'ArrowRight') next = focusables[idx + 1];
-  if (dir === 'ArrowLeft') next = focusables[idx - 1];
-  if (dir === 'ArrowDown') next = focusables[Math.min(idx + 1, focusables.length - 1)];
-  if (dir === 'ArrowUp') next = focusables[Math.max(idx - 1, 0)];
-
-  // Wrap horizontally within same logical row is handled by flat list; acceptable for TV.
-  if (!next) {
-    if (dir === 'ArrowRight' || dir === 'ArrowDown') next = focusables[0];
-    if (dir === 'ArrowLeft' || dir === 'ArrowUp') next = focusables[focusables.length - 1];
+  if (dir === 'ArrowLeft') {
+    const prev = rowCards[idx - 1] || rowCards[rowCards.length - 1];
+    if (prev) setFocus(prev);
+    return;
   }
-  if (next) setFocus(next.el);
+
+  // Up/Down: move between rows (need to find all rows on screen)
+  const allRows = [];
+  $$('.row, .grid, #detail-similar').forEach((r) => {
+    const cards = Array.from(r.querySelectorAll('.row-card, .grid-card'));
+    if (cards.length) allRows.push({ row: r, cards });
+  });
+  const currentRow = allRows.find((r) => r.cards.includes(card));
+  if (!currentRow) return;
+  const rowIdx = allRows.indexOf(currentRow);
+  const targetRowIdx = dir === 'ArrowDown' ? rowIdx + 1 : rowIdx - 1;
+  if (targetRowIdx < 0 || targetRowIdx >= allRows.length) return;
+  const targetRow = allRows[targetRowIdx];
+  // pick closest index in target row
+  const targetIdx = Math.min(idx, targetRow.cards.length - 1);
+  setFocus(targetRow.cards[targetIdx]);
 }
 
 function attachRowFocus() {
-  $$('#viewport .row-card').forEach((el) => registerFocus(el, 'home', el.dataset.kind));
+  $$('.row-card').forEach((el) => {
+    el.addEventListener('keydown', onCardKey);
+  });
 }
 
 function attachGridFocus() {
-  $$('#viewport .grid-card').forEach((el) => registerFocus(el, state.section, el.dataset.kind));
+  $$('.grid-card').forEach((el) => {
+    el.addEventListener('keydown', onCardKey);
+  });
 }
 
 function restoreFocus() {
-  // re-register after render
   if (state.section === 'home') attachRowFocus();
   else if (state.section === 'catalog' || state.section === 'search') attachGridFocus();
 }
@@ -349,9 +552,9 @@ function navigate(hash) {
   footer.classList.remove('hidden');
 
   if (!h || h === 'home') { showSection('home'); renderNav(); return; }
-  if (h === 'films') { state.catalogKind = 'movie'; state.catalogQuery = ''; showSection('catalog'); loadCatalog('movie', 1); renderNav(); return; }
-  if (h === 'series') { state.catalogKind = 'tv'; state.catalogQuery = ''; showSection('catalog'); loadCatalog('tv', 1); renderNav(); return; }
-  if (h === 'anime') { state.catalogKind = 'movie'; state.catalogQuery = ''; showSection('catalog'); loadCatalog('movie', 1); renderNav(); return; } // anime row uses animation genre on home; here fall back to popular movies
+  if (h === 'films') { state.catalogKind = 'movie'; state.catalogQuery = ''; state.catalogGenre = null; showSection('catalog'); loadCatalog('movie', 1); renderNav(); return; }
+  if (h === 'series') { state.catalogKind = 'tv'; state.catalogQuery = ''; state.catalogGenre = null; showSection('catalog'); loadCatalog('tv', 1); renderNav(); return; }
+  if (h === 'anime') { state.catalogKind = 'movie'; state.catalogQuery = ''; state.catalogGenre = 16; showSection('catalog'); loadCatalog('movie', 1, '', 16); renderNav(); return; }
   if (h === 'search') { showSection('search'); $('#search-input').focus(); renderNav(); return; }
   if (route === 'detail' && id) { loadDetail(id, kind || 'movie'); return; }
 
@@ -375,6 +578,9 @@ async function init() {
   shell.classList.remove('hidden');
   footer.classList.remove('hidden');
   state.ready = true;
+
+  loadPersisted();
+  await loadGenres();
 
   window.addEventListener('hashchange', () => navigate(location.hash));
   navigate(location.hash || '#home');

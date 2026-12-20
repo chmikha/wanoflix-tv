@@ -50,6 +50,17 @@
       <div class="section-header"><h2>À la une</h2></div>
       <div class="row" id="row-trending" data-kind="movie" data-title="Tendances"></div>
 
+      <div class="section-header">
+        <h2>Genres</h2>
+        <div id="genre-chips" class="genre-chip-row"></div>
+      </div>
+
+      <div class="section-header"><h2>Ma liste</h2></div>
+      <div class="row" id="row-watchlist" data-kind="movie" data-title="Ma liste"></div>
+
+      <div class="section-header"><h2>Continuer à regarder</h2></div>
+      <div class="row" id="row-continue" data-kind="movie" data-title="Continuer"></div>
+
       <div class="section-header"><h2>Films populaires</h2></div>
       <div class="row" id="row-popular-movies" data-kind="movie" data-title="Films populaires"></div>
 
@@ -62,7 +73,10 @@
 
     <!-- Films / Series / Anime catalog -->
     <section id="catalog" class="screen catalog-section hidden">
-      <div class="section-header"><h2 id="catalog-title">Catalogue</h2></div>
+      <div class="section-header">
+        <h2 id="catalog-title">Catalogue</h2>
+        <div id="catalog-chips" class="genre-chip-row"></div>
+      </div>
       <div class="grid" id="catalog-grid"></div>
       <div id="catalog-pager" class="pager"></div>
     </section>
@@ -90,9 +104,15 @@
               <p id="detail-overview"></p>
               <div class="detail-actions">
                 <button class="btn btn-play" id="btn-play" autofocus>&#x25b6; Regarder sur Wanoflix</button>
+                <button class="btn" id="btn-watchlist">+ Ma liste</button>
                 <button class="btn" id="btn-detail-back">Retour</button>
               </div>
             </div>
+          </div>
+          <!-- Similar content -->
+          <div id="detail-similar-wrap" class="detail-similar-wrap hidden">
+            <div class="section-header"><h2>Similaire</h2></div>
+            <div class="row" id="detail-similar"></div>
           </div>
         </div>
       </div>

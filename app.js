@@ -4,7 +4,7 @@
 
 const CONFIG = {
   // ⚠️ Collez ici votre clé API TMDB (gratuite) : https://www.themoviedb.org/settings/api
-  TMDB_KEY: '',
+  TMDB_KEY: 'c2e9a3d036aa918c3a86b2c6f2e61002',
   TMDB_BASE: 'https://api.themoviedb.org/3',
   IMAGE_BASE: 'https://image.tmdb.org/t/p',
   POSTER_SIZE: 'w500',

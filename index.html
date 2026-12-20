@@ -103,7 +103,7 @@
               <div class="detail-meta" id="detail-meta"></div>
               <p id="detail-overview"></p>
               <div class="detail-actions">
-                <button class="btn btn-play" id="btn-play" autofocus>&#x25b6; Regarder sur Wanoflix</button>
+                <button class="btn btn-play" id="btn-play" autofocus>▶ Regarder</button>
                 <button class="btn" id="btn-watchlist">+ Ma liste</button>
                 <button class="btn" id="btn-detail-back">Retour</button>
               </div>
@@ -114,6 +114,24 @@
             <div class="section-header"><h2>Similaire</h2></div>
             <div class="row" id="detail-similar"></div>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- In-app TV video player (plays within this site, no redirect) -->
+    <section id="player" class="screen player-section hidden">
+      <div class="player-wrap">
+        <div class="player-backdrop" id="player-backdrop"></div>
+        <div class="player-frame-wrap">
+          <iframe id="player-frame" class="player-frame" src="" allow="autoplay; encrypted-media; fullscreen" loading="lazy"></iframe>
+          <div id="player-loading" class="player-loading">Chargement…</div>
+        </div>
+        <div class="player-info">
+          <h2 id="player-title"></h2>
+          <p id="player-meta"></p>
+        </div>
+        <div class="player-actions">
+          <button class="btn" id="btn-player-back">✕ Fermer</button>
         </div>
       </div>
     </section>

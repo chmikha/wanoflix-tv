@@ -11,6 +11,7 @@ const CONFIG = {
   BACKDROP_SIZE: 'w1280',
   SITE_NAME: 'Wanoflix TV',
   SITE_URL: 'https://www.wanoflix.cc',
+  FREEMBED_BASE: 'https://frembed.rest',
   PAGE_SIZE: 20,
   LS_WATCHLIST: 'wanoflix:watchlist',
   LS_CONTINUE: 'wanoflix:continue',
@@ -387,19 +388,21 @@ async function loadDetail(id, kind) {
       if (state.section === 'home') loadHome();
     };
 
-    // Trailer or play on wanoflix
+    // Trailer or play on wanoflix (in-app TV player, no redirect)
     const trailer = (videos.results || []).find((v) => v.site === 'YouTube' && v.type === 'Trailer');
     const playBtn = $('#btn-play');
     if (trailer) {
       playBtn.textContent = '▶ Voir la bande-annonce';
       playBtn.onclick = () => {
-        window.location.href = `https://www.youtube.com/watch?v=${trailer.key}`;
+        openPlayer(`https://www.youtube.com/watch?v=${trailer.key}`, titleOf(detail), yearOf(detail), detail.backdrop_path, 'youtube');
       };
     } else {
-      playBtn.textContent = '▶ Regarder sur Wanoflix';
+      playBtn.textContent = '▶ Regarder';
       playBtn.onclick = () => {
-        const q = encodeURIComponent(titleOf(detail));
-        window.location.href = `${CONFIG.SITE_URL}/recherche?q=${q}`;
+        const embed = kind === 'tv'
+          ? `${CONFIG.FREEMBED_BASE}/embed/serie/${id}?sa=1&epi=1`
+          : `${CONFIG.FREEMBED_BASE}/embed/movie/${id}`;
+        openPlayer(embed, titleOf(detail), yearOf(detail), detail.backdrop_path, 'embed');
       };
     }
 
@@ -424,13 +427,40 @@ async function loadDetail(id, kind) {
   }
 }
 
+// ---------- In-app TV player ----------
+function openPlayer(src, title, year, backdrop, type) {
+  const frame = $('#player-frame');
+  const loading = $('#player-loading');
+  const titleEl = $('#player-title');
+  const metaEl = $('#player-meta');
+  const backdropEl = $('#player-backdrop');
+
+  frame.src = 'about:blank';
+  loading.classList.remove('hidden');
+  titleEl.textContent = title || '';
+  metaEl.textContent = type === 'youtube' ? 'Bande-annonce YouTube' : (year ? year : '') + ' — en lecture';
+  if (backdrop) backdropEl.style.backgroundImage = `url(${backdrop(backdrop)})`;
+  else backdropEl.style.backgroundImage = 'none';
+
+  // iframe needs a small delay so the 'loading' overlay shows while it initializes
+  setTimeout(() => { frame.src = src; }, 150);
+
+  showSection('player');
+}
+
+function closePlayer() {
+  const frame = $('#player-frame');
+  frame.src = 'about:blank';
+  showSection('detail');
+}
+
 function showSection(id) {
   $$('.screen').forEach((s) => s.classList.add('hidden'));
   $(`#${id}`).classList.remove('hidden');
   state.section = id;
   shell.classList.remove('hidden');
   footer.classList.remove('hidden');
-  if (id === 'detail') {
+  if (id === 'detail' || id === 'player') {
     shell.classList.add('hidden');
     footer.classList.add('hidden');
   }
@@ -611,7 +641,16 @@ async function init() {
   });
 
   $('#btn-detail-back').onclick = () => showSection('home');
+  $('#btn-player-back').onclick = closePlayer;
   $('#btn-home').onclick = () => { location.hash = '#home'; };
+
+  // TV remote Back/Escape closes the in-app player
+  window.addEventListener('keydown', (e) => {
+    if (state.section === 'player' && (e.key === 'Back' || e.key === 'Escape')) {
+      e.preventDefault();
+      closePlayer();
+    }
+  });
 }
 
 init();

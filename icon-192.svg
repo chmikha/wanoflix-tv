@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
+  <rect width="192" height="192" rx="44" fill="#0b0c10"/>
+  <rect width="192" height="192" rx="44" fill="url(#grad)"/>
+  <defs>
+    <linearGradient id="grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e50914"/>
+      <stop offset="100%" stop-color="#8b0000"/>
+    </linearGradient>
+  </defs>
+  <mask id="wmask"><rect width="192" height="192" rx="44" fill="#fff"/></mask>
+  <g mask="url(#wmask)">
+    <path d="M42 44h32v52h-32zM58 44l-18 52h32l-18-52zM82 44h32v52h-32z" fill="#fff"/>
+  </g>
+</svg>

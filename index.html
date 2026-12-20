@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b0c10" />
+  <title>Wanoflix TV — Films &amp; Séries</title>
+  <meta name="description" content="Wanoflix sur votre téléviseur. Parcourez les films et séries, puis regardez sur wanoflix.cc" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon.png" />
+  <link rel="preconnect" href="https://api.themoviedb.org" crossorigin />
+  <link rel="preconnect" href="https://image.tmdb.org" crossorigin />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Setup screen shown when no TMDB API key is configured -->
+  <section id="setup" class="screen active panel">
+    <div class="panel-inner">
+      <h2>Configuration requise</h2>
+      <p>Ce site a besoin d'une clé API TMDB (gratuite) pour afficher le catalogue.</p>
+      <ol class="setup-steps">
+        <li>Allez sur <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org/settings/api</a> et créez un compte gratuit.</li>
+        <li>Demandez une clé API (v3, « Developer »).</li>
+        <li>Ouvrez le fichier <code>app.js</code> et collez votre clé à la ligne <code>TMDB_KEY</code>.</li>
+        <li>Rafraîchissez cette page.</li>
+      </ol>
+      <button class="btn" id="btn-setup-done" autofocus>J'ai ajouté ma clé</button>
+    </div>
+  </section>
+
+  <!-- TV shell -->
+  <header id="shell" class="shell hidden">
+    <div class="shell-inner">
+      <button class="icon-btn" id="btn-home" aria-label="Accueil">&#x2302;</button>
+      <h1 class="logo">Wanoflix TV</h1>
+      <nav class="nav">
+        <a class="nav-item" data-section="home" href="#home">Accueil</a>
+        <a class="nav-item" data-section="films" href="#films">Films</a>
+        <a class="nav-item" data-section="series" href="#series">Séries</a>
+        <a class="nav-item" data-section="anime" href="#anime">Anime</a>
+        <a class="nav-item" data-section="search" href="#search">Recherche</a>
+      </nav>
+      <button class="icon-btn" id="btn-user" aria-label="Compte">&#x1f464;</button>
+    </div>
+  </header>
+
+  <main id="viewport">
+    <!-- Home -->
+    <section id="home" class="screen row-section hidden">
+      <div class="section-header"><h2>À la une</h2></div>
+      <div class="row" id="row-trending" data-kind="movie" data-title="Tendances"></div>
+
+      <div class="section-header"><h2>Films populaires</h2></div>
+      <div class="row" id="row-popular-movies" data-kind="movie" data-title="Films populaires"></div>
+
+      <div class="section-header"><h2>Séries populaires</h2></div>
+      <div class="row" id="row-popular-tv" data-kind="tv" data-title="Séries populaires"></div>
+
+      <div class="section-header"><h2>Anime</h2></div>
+      <div class="row" id="row-anime" data-kind="tv" data-title="Anime"></div>
+    </section>
+
+    <!-- Films / Series / Anime catalog -->
+    <section id="catalog" class="screen catalog-section hidden">
+      <div class="section-header"><h2 id="catalog-title">Catalogue</h2></div>
+      <div class="grid" id="catalog-grid"></div>
+      <div id="catalog-pager" class="pager"></div>
+    </section>
+
+    <!-- Search -->
+    <section id="search" class="screen search-section hidden">
+      <div class="search-bar">
+        <input type="text" id="search-input" placeholder="Rechercher un film ou une s\u00e9rie..." autocapitalize="words" />
+        <button class="btn" id="btn-search">Rechercher</button>
+      </div>
+      <div id="search-results" class="grid"></div>
+      <p id="search-hint" class="hint">Utilisez les fl\u00e8ches de la t\u00e9l\u00e9commande pour naviguer, <b>OK/Entr\u00e9e</b> pour s\u00e9lectionner.</p>
+    </section>
+
+    <!-- Detail -->
+    <section id="detail" class="screen detail-section hidden">
+      <div class="detail-wrap">
+        <div class="detail-media">
+          <img id="detail-backdrop" class="backdrop" src="" alt="" />
+          <div class="detail-card">
+            <img id="detail-poster" class="poster" src="" alt="" />
+            <div class="detail-info">
+              <h1 id="detail-title"></h1>
+              <div class="detail-meta" id="detail-meta"></div>
+              <p id="detail-overview"></p>
+              <div class="detail-actions">
+                <button class="btn btn-play" id="btn-play" autofocus>&#x25b6; Regarder sur Wanoflix</button>
+                <button class="btn" id="btn-detail-back">Retour</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="shell hidden" id="footer">
+    <div class="shell-inner">
+      <p class="small">Wanoflix TV &bull; contenu depuis TMDB &bull; lecture sur <a href="https://www.wanoflix.cc" target="_blank" rel="noopener">wanoflix.cc</a></p>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

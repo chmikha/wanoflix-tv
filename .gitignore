@@ -1,0 +1,4 @@
+node_modules/
+package-lock.json
+icon-base.png*
+make-icons.js

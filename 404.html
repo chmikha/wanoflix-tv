@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wanoflix TV</title>
+</head>
+<body>
+  <script>
+    // GitHub Pages SPA fallback: preserve the route hash and load the app
+    const path = window.location.pathname;
+    const hash = window.location.hash || '#/home';
+    const url = 'index.html' + hash;
+    window.location.replace(url);
+  </script>
+</body>
+</html>

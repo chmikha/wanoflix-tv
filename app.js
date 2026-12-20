@@ -391,15 +391,15 @@ async function loadDetail(id, kind) {
     const trailer = (videos.results || []).find((v) => v.site === 'YouTube' && v.type === 'Trailer');
     const playBtn = $('#btn-play');
     if (trailer) {
-      playBtn.textContent = '&#x25b6; Voir la bande-annonce';
+      playBtn.textContent = '▶ Voir la bande-annonce';
       playBtn.onclick = () => {
-        window.open(`https://www.youtube.com/watch?v=${trailer.key}`, '_blank');
+        window.location.href = `https://www.youtube.com/watch?v=${trailer.key}`;
       };
     } else {
-      playBtn.textContent = '&#x25b6; Regarder sur Wanoflix';
+      playBtn.textContent = '▶ Regarder sur Wanoflix';
       playBtn.onclick = () => {
         const q = encodeURIComponent(titleOf(detail));
-        window.open(`${CONFIG.SITE_URL}/recherche?q=${q}`, '_blank');
+        window.location.href = `${CONFIG.SITE_URL}/recherche?q=${q}`;
       };
     }
 

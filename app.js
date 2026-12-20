@@ -39,6 +39,7 @@ let state = {
   theme: 'rouge',
   effects: true,
   embedDomain: null,
+  playerReturn: 'home',
 };
 
 // ---------- LocalStorage ----------
@@ -67,7 +68,16 @@ function applyTheme(themeId) {
   const root = document.documentElement;
   root.style.setProperty('--accent', t.color);
   root.style.setProperty('--accent-glow', hexToRgba(t.color, 0.35));
+  // Readable text color on top of the accent (dark text for light accents)
+  root.style.setProperty('--accent-text', isLight(t.color) ? '#0a0b0f' : '#ffffff');
   lsSet(CONFIG.LS_THEME, t.id);
+}
+function isLight(hex) {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return lum > 0.6;
 }
 function hexToRgba(hex, a) {
   const r = parseInt(hex.slice(1, 3), 16);
@@ -79,7 +89,7 @@ function renderThemes() {
   const wrap = $('#theme-grid');
   if (!wrap) return;
   wrap.innerHTML = THEMES.map((t) => `
-    <button class="theme-chip ${t.id === state.theme ? 'active' : ''}" data-theme="${t.id}" style="background:${t.color}">${t.label}</button>
+    <button class="theme-chip ${t.id === state.theme ? 'active' : ''}" data-theme="${t.id}" style="background:${t.color};color:${isLight(t.color) ? '#0a0b0f' : '#ffffff'}">${t.label}</button>
   `).join('');
   $$('.theme-chip').forEach((b) => {
     b.addEventListener('click', () => {
@@ -351,7 +361,7 @@ async function loadHome() {
     ]);
 
     const render = (el, items, kind) => {
-      el.innerHTML = items.slice(0, 10).map((it) => cardHTML(it, kind)).join('');
+      el.innerHTML = items.slice(0, 10).map((it) => cardHTML(it, it.media_type || kind)).join('');
     };
     render(rowsEl.trending, trending.results.filter((it) => it.media_type === 'movie' || it.media_type === 'tv'), 'movie');
     render(rowsEl.popularMovies, popMovies.results, 'movie');
@@ -526,26 +536,15 @@ async function loadDetail(id, kind) {
 
 // ---------- In-app player ----------
 function openPlayer(src, title, year, backdropPath, type) {
-  const frame = $('#player-frame');
-  const loading = $('#player-loading');
-  const titleEl = $('#player-title');
-  const metaEl = $('#player-meta');
-  const backdropEl = $('#player-backdrop');
-
-  frame.src = 'about:blank';
-  loading.classList.remove('hidden');
-  titleEl.textContent = title || '';
-  metaEl.textContent = type === 'youtube' ? 'Bande-annonce YouTube' : (year ? year : '') + ' — en lecture';
-  if (backdropPath) backdropEl.style.backgroundImage = `url(${backdrop(backdropPath)})`;
-  else backdropEl.style.backgroundImage = 'none';
-
-  setTimeout(() => { frame.src = src; }, 200);
-  showSection('player');
+  // Ouvrir dans un nouvel onglet : plus fiable sur navigateur TV que l'iframe
+  // (les lecteurs externes bloquent souvent l'intégration en iframe)
+  window.open(src, '_blank');
+  showSection(state.playerReturn || 'home');
 }
 
 function closePlayer() {
-  $('#player-frame').src = 'about:blank';
-  showSection('detail');
+  const dest = state.playerReturn || 'detail';
+  showSection(dest === 'player' ? 'home' : dest);
 }
 
 // ---------- Focus management ----------
@@ -627,12 +626,16 @@ function focusCard(el) {
 }
 function attachRowFocus() {
   $$('.row-card').forEach((el) => {
+    if (el.dataset.bound === '1') return;
+    el.dataset.bound = '1';
     el.addEventListener('keydown', onCardKey);
     el.addEventListener('click', () => focusCard(el));
   });
 }
 function attachGridFocus() {
   $$('.grid-card').forEach((el) => {
+    if (el.dataset.bound === '1') return;
+    el.dataset.bound = '1';
     el.addEventListener('keydown', onCardKey);
     el.addEventListener('click', () => focusCard(el));
   });
@@ -696,6 +699,45 @@ function toggleEffects() {
 function openSettings() { showSection('settings-modal'); }
 function closeSettings() { showSection('home'); }
 
+// ---------- Hero / See-all wiring ----------
+function heroCurrent() { return state.heroItems[state.heroIndex]; }
+
+function wireHeroControls() {
+  const play = $('#btn-hero-play');
+  const info = $('#btn-hero-info');
+  const prev = $('#btn-hero-prev');
+  const next = $('#btn-hero-next');
+
+  if (play) play.onclick = () => {
+    const it = heroCurrent();
+    if (!it) return;
+    openPlayer(embedUrl(it.id, it.kind), titleOf(it), yearOf(it), it.backdrop_path, 'embed');
+  };
+  if (info) info.onclick = () => {
+    const it = heroCurrent();
+    if (it) loadDetail(it.id, it.kind);
+  };
+  if (prev) prev.onclick = () => { prevHero(); startHeroTimer(); };
+  if (next) next.onclick = () => { nextHero(); startHeroTimer(); };
+}
+
+function wireSeeAll() {
+  const targets = {
+    'see-trending': '#films',
+    'see-popular-movies': '#films',
+    'see-popular-tv': '#series',
+  };
+  Object.keys(targets).forEach((id) => {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    btn.onclick = () => {
+      const hash = targets[id];
+      if (location.hash === hash) navigate(hash);
+      else location.hash = hash;
+    };
+  });
+}
+
 // ---------- Init ----------
 async function init() {
   if (!CONFIG.TMDB_KEY) {
@@ -746,6 +788,8 @@ async function init() {
     btnToggleEffects.onclick = toggleEffects;
   }
   renderThemes();
+  wireHeroControls();
+  wireSeeAll();
 
   // Hero hover pause
   const hero = $('#hero');

@@ -505,12 +505,13 @@ async function loadDetail(id, kind) {
     if (trailer) {
       playBtn.textContent = '▶ Bande-annonce';
       playBtn.onclick = () => {
-        openPlayer(`https://www.youtube.com/watch?v=${trailer.key}`, titleOf(detail), yearOf(detail), detail.backdrop_path, 'youtube');
+        window.open(`https://www.youtube.com/watch?v=${trailer.key}`, '_blank');
       };
     } else {
-      playBtn.textContent = '▶ Regarder';
+      playBtn.textContent = '▶ Regarder sur Wanoflix';
       playBtn.onclick = () => {
-        openPlayer(embedUrl(id, kind), titleOf(detail), yearOf(detail), detail.backdrop_path, 'embed');
+        const q = encodeURIComponent(titleOf(detail));
+        window.open(`${CONFIG.SITE_URL}/recherche?q=${q}`, '_blank');
       };
     }
 
@@ -711,7 +712,8 @@ function wireHeroControls() {
   if (play) play.onclick = () => {
     const it = heroCurrent();
     if (!it) return;
-    openPlayer(embedUrl(it.id, it.kind), titleOf(it), yearOf(it), it.backdrop_path, 'embed');
+    const q = encodeURIComponent(titleOf(it));
+    window.open(`${CONFIG.SITE_URL}/recherche?q=${q}`, '_blank');
   };
   if (info) info.onclick = () => {
     const it = heroCurrent();

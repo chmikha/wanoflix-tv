@@ -520,15 +520,24 @@ function moveFocus(card, dir) {
   setFocus(targetRow.cards[targetIdx]);
 }
 
+function focusCard(el) {
+  const id = el.dataset.id;
+  const kind = el.dataset.kind;
+  if (state.section === 'detail') return;
+  loadDetail(id, kind);
+}
+
 function attachRowFocus() {
   $$('.row-card').forEach((el) => {
     el.addEventListener('keydown', onCardKey);
+    el.addEventListener('click', () => focusCard(el));
   });
 }
 
 function attachGridFocus() {
   $$('.grid-card').forEach((el) => {
     el.addEventListener('keydown', onCardKey);
+    el.addEventListener('click', () => focusCard(el));
   });
 }
 
@@ -541,6 +550,10 @@ function restoreFocus() {
 function renderNav() {
   $$('.nav-item').forEach((a) => {
     a.classList.toggle('active', a.dataset.section === state.section);
+    a.onclick = (e) => {
+      e.preventDefault();
+      navigate('#' + a.dataset.section);
+    };
   });
 }
 
